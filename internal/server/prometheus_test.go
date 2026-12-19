@@ -1,4 +1,4 @@
-package http
+package server
 
 import (
 	"net/http/httptest"
@@ -11,7 +11,7 @@ import (
 
 func TestPrometheusMetrics(t *testing.T) {
 	m := setup(t)
-	h := NewHandler(m.Status, m.store)
+	h := New(m.Status, m.store)
 	scrape := func() string {
 		t.Helper()
 		w := httptest.NewRecorder()

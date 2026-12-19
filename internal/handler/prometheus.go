@@ -1,4 +1,4 @@
-package http
+package handler
 
 import (
 	"fmt"
@@ -10,9 +10,9 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// prometheusMetrics exposes one consistent reading in Prometheus text format.
+// Prometheus exposes one consistent reading in Prometheus text format.
 // Only fixed names and numeric values are emitted, with no router-provided labels.
-func prometheusMetrics(status func() monitor.State) echo.HandlerFunc {
+func Prometheus(status func() monitor.State) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		s := status()
 		var b strings.Builder

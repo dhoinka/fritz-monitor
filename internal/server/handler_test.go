@@ -1,4 +1,4 @@
-package http
+package server
 
 import (
 	"encoding/json"
@@ -40,7 +40,7 @@ func (f *fixture) Record(s fritz.Status) {
 
 func TestStatus(t *testing.T) {
 	m := setup(t)
-	h := NewHandler(m.Status, m.store)
+	h := New(m.Status, m.store)
 	for i, code := range []int{503, 200, 503, 200} {
 		switch i {
 		case 1:
@@ -76,7 +76,7 @@ func TestStatus(t *testing.T) {
 
 func TestDashboard(t *testing.T) {
 	m := setup(t)
-	h := NewHandler(m.Status, m.store)
+	h := New(m.Status, m.store)
 	get := func(path string) string {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -117,7 +117,7 @@ func TestDashboard(t *testing.T) {
 
 func TestChartHistory(t *testing.T) {
 	m := setup(t)
-	h := NewHandler(m.Status, m.store)
+	h := New(m.Status, m.store)
 	for i := 1; i <= 101; i++ {
 		m.Record(fritz.Status{At: time.Unix(int64(i)*5, 0)})
 	}
@@ -140,7 +140,7 @@ func TestStatusJSONKeys(t *testing.T) {
 	m := setup(t)
 	m.Record(fritz.Status{})
 	w := httptest.NewRecorder()
-	NewHandler(m.Status, m.store).ServeHTTP(w, httptest.NewRequest("GET", "/api/status", nil))
+	New(m.Status, m.store).ServeHTTP(w, httptest.NewRequest("GET", "/api/status", nil))
 	var response map[string]json.RawMessage
 	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestMetrics(t *testing.T) {
 		m.Record(fritz.Status{At: now.Add(-age)})
 	}
 	m.ReportError("offline")
-	h := NewHandler(m.Status, m.store)
+	h := New(m.Status, m.store)
 	for _, tc := range []struct {
 		query       string
 		code, count int
@@ -204,7 +204,7 @@ func TestMetrics(t *testing.T) {
 
 func TestFullHistory(t *testing.T) {
 	m := setup(t)
-	h := NewHandler(m.Status, m.store)
+	h := New(m.Status, m.store)
 	for _, count := range []int{0, 205} {
 		for n := 1; n <= count; n++ {
 			m.Record(fritz.Status{At: time.Unix(int64(n), 0)})

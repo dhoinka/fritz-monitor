@@ -4,15 +4,13 @@ import (
 	"context"
 	"errors"
 	"log"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"fritz-monitor/internal/fritz"
-	monitorhttp "fritz-monitor/internal/http"
 	"fritz-monitor/internal/monitor"
+	"fritz-monitor/internal/server"
 	"fritz-monitor/internal/storage"
 
 	"github.com/joho/godotenv"
@@ -52,16 +50,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer m.Shutdown()
-	server := &http.Server{
-		Addr:              "127.0.0.1:8080",
-		Handler:           monitorhttp.NewHandler(m.Status, store),
-		ReadHeaderTimeout: 5 * time.Second}
-	go func() {
-		<-ctx.Done()
-		server.Close()
-	}()
-	log.Print("Dashboard at http://127.0.0.1:8080")
-	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	if err := server.Start(ctx, m.Status, store); err != nil {
 		log.Fatal(err)
 	}
 }
