@@ -64,31 +64,3 @@ func TestHistoryPagination(t *testing.T) {
 		t.Fatalf("read %d rows: %v", count, err)
 	}
 }
-
-func TestMigrateTimestamp(t *testing.T) {
-	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "legacy.db")
-	store, err := Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	at := time.Unix(1700000000, 123456789)
-	if err := store.Insert(ctx, fritz.Status{At: at}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.conn.ExecContext(ctx, "ALTER TABLE readings RENAME COLUMN create_at TO at_ns"); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	store, err = Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	rows, err := store.Recent(ctx, 1)
-	if err != nil || len(rows) != 1 || !rows[0].At.Equal(at) {
-		t.Fatalf("migrated readings: %v, %v", rows, err)
-	}
-}

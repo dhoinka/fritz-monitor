@@ -48,16 +48,6 @@ func initialize(ctx context.Context, conn *sql.DB) error {
 	}
 	defer tx.Rollback()
 
-	var legacy bool
-	const check = "SELECT EXISTS(SELECT 1 FROM pragma_table_info('readings') WHERE name = 'at_ns')"
-	if err := tx.QueryRowContext(ctx, check).Scan(&legacy); err != nil {
-		return err
-	}
-	if legacy {
-		if _, err := tx.ExecContext(ctx, "ALTER TABLE readings RENAME COLUMN at_ns TO create_at"); err != nil {
-			return fmt.Errorf("rename reading timestamp: %w", err)
-		}
-	}
 	if _, err := tx.ExecContext(ctx, schema); err != nil {
 		return err
 	}
