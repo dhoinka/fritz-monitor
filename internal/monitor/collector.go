@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"fritz-monitor/internal/fritz"
+	"fritz-monitor/internal/storage"
 
 	"github.com/go-co-op/gocron/v2"
 )
@@ -17,12 +18,20 @@ type Poller interface {
 
 // Start polls immediately and skips ticks while a previous poll is running.
 // The caller must call Shutdown when finished.
-func Start(ctx context.Context, client Poller) (*Monitor, error) {
+func Start(ctx context.Context, client Poller, store *storage.Store) (*Monitor, error) {
 	scheduler, err := gocron.NewScheduler()
 	if err != nil {
 		return nil, err
 	}
-	m := &Monitor{scheduler: scheduler}
+	m := &Monitor{scheduler: scheduler, store: store}
+	recent, err := store.Recent(ctx, 1)
+	if err != nil {
+		scheduler.Shutdown()
+		return nil, err
+	}
+	if len(recent) > 0 {
+		m.latest = State{Status: recent[0], Error: "Connecting to router…"}
+	}
 	_, err = scheduler.NewJob(
 		gocron.DurationJob(5*time.Second),
 		gocron.NewTask(m.collector(ctx, client)),
@@ -64,6 +73,11 @@ func (m *Monitor) collector(ctx context.Context, client Poller) func() {
 			return
 		}
 		previous = sample
+		if err := m.store.Insert(ctx, sample); err != nil {
+			log.Printf("save reading: %v", err)
+			m.ReportError("Could not save reading. Retrying…")
+			return
+		}
 		m.Record(sample)
 	}
 }

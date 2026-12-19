@@ -10,11 +10,37 @@ import (
 
 	"fritz-monitor/internal/fritz"
 	"fritz-monitor/internal/monitor"
+	"fritz-monitor/internal/storage"
 )
 
+type fixture struct {
+	*monitor.Monitor
+	store *storage.Store
+	t     *testing.T
+}
+
+func setup(t *testing.T) *fixture {
+	store, err := storage.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	return &fixture{new(monitor.Monitor), store, t}
+}
+
+func (f *fixture) Record(s fritz.Status) {
+	if s.At.IsZero() {
+		s.At = time.Now()
+	}
+	if err := f.store.Insert(f.t.Context(), s); err != nil {
+		f.t.Fatal(err)
+	}
+	f.Monitor.Record(s)
+}
+
 func TestStatus(t *testing.T) {
-	m := new(monitor.Monitor)
-	h := NewHandler(m.Status)
+	m := setup(t)
+	h := NewHandler(m.Status, m.store)
 	for i, code := range []int{503, 200, 503, 200} {
 		switch i {
 		case 1:
@@ -42,21 +68,15 @@ func TestStatus(t *testing.T) {
 		if i == 3 {
 			last++
 		}
-		history := m.Status().History
-		if len(history) != 100 || got.At.Unix() != last {
-			t.Fatal("incorrect history or latest sample")
-		}
-		for j, s := range history {
-			if s.At.Unix() != last-99+int64(j) {
-				t.Fatal("history out of order")
-			}
+		if got.At.Unix() != last {
+			t.Fatal("incorrect latest sample")
 		}
 	}
 }
 
 func TestDashboard(t *testing.T) {
-	m := new(monitor.Monitor)
-	h := NewHandler(m.Status)
+	m := setup(t)
+	h := NewHandler(m.Status, m.store)
 	get := func(path string) string {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -96,8 +116,8 @@ func TestDashboard(t *testing.T) {
 }
 
 func TestChartHistory(t *testing.T) {
-	m := new(monitor.Monitor)
-	h := NewHandler(m.Status)
+	m := setup(t)
+	h := NewHandler(m.Status, m.store)
 	for i := 1; i <= 101; i++ {
 		m.Record(fritz.Status{At: time.Unix(int64(i)*5, 0)})
 	}
@@ -117,10 +137,10 @@ func TestChartHistory(t *testing.T) {
 }
 
 func TestStatusJSONKeys(t *testing.T) {
-	m := new(monitor.Monitor)
+	m := setup(t)
 	m.Record(fritz.Status{})
 	w := httptest.NewRecorder()
-	NewHandler(m.Status).ServeHTTP(w, httptest.NewRequest("GET", "/api/status", nil))
+	NewHandler(m.Status, m.store).ServeHTTP(w, httptest.NewRequest("GET", "/api/status", nil))
 	var response map[string]json.RawMessage
 	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
@@ -140,12 +160,13 @@ func TestStatusJSONKeys(t *testing.T) {
 
 func TestMetrics(t *testing.T) {
 	now := time.Now()
-	m := new(monitor.Monitor)
-	for _, age := range []time.Duration{25 * time.Hour, 2 * time.Hour, time.Minute} {
+	m := setup(t)
+	ages := []time.Duration{25 * time.Hour, 2 * time.Hour, time.Minute}
+	for _, age := range ages {
 		m.Record(fritz.Status{At: now.Add(-age)})
 	}
 	m.ReportError("offline")
-	h := NewHandler(m.Status)
+	h := NewHandler(m.Status, m.store)
 	for _, tc := range []struct {
 		query       string
 		code, count int
@@ -173,10 +194,31 @@ func TestMetrics(t *testing.T) {
 				t.Fatal(w.Body)
 			}
 			for i, s := range got {
-				if !s.At.Equal(m.Status().History[3-tc.count+i].At) {
+				if !s.At.Equal(now.Add(-ages[3-tc.count+i])) {
 					t.Fatal("incorrect sample or order")
 				}
 			}
 		})
+	}
+}
+
+func TestFullHistory(t *testing.T) {
+	m := setup(t)
+	h := NewHandler(m.Status, m.store)
+	for _, count := range []int{0, 205} {
+		for n := 1; n <= count; n++ {
+			m.Record(fritz.Status{At: time.Unix(int64(n), 0)})
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/metrics", nil))
+		var rows []fritz.Status
+		if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil || rows == nil || len(rows) != count {
+			t.Fatalf("wanted %d readings, got %d: %v", count, len(rows), err)
+		}
+		for n, r := range rows {
+			if r.At.Unix() != int64(n+1) {
+				t.Fatalf("incorrect order at %d", n)
+			}
+		}
 	}
 }

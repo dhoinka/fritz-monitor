@@ -13,6 +13,7 @@ import (
 	"fritz-monitor/internal/fritz"
 	monitorhttp "fritz-monitor/internal/http"
 	"fritz-monitor/internal/monitor"
+	"fritz-monitor/internal/storage"
 
 	"github.com/joho/godotenv"
 )
@@ -37,14 +38,23 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	m, err := monitor.Start(ctx, client)
+	path := os.Getenv("FRITZ_DB_PATH")
+	if path == "" {
+		path = "fritz-monitor.db"
+	}
+	store, err := storage.Open(ctx, path)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer store.Close()
+	m, err := monitor.Start(ctx, client, store)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer m.Shutdown()
 	server := &http.Server{
 		Addr:              "127.0.0.1:8080",
-		Handler:           monitorhttp.NewHandler(m.Status),
+		Handler:           monitorhttp.NewHandler(m.Status, store),
 		ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()

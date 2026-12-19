@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"io"
+	"math"
 	"net/http"
 	"strings"
 	"time"
 
 	"fritz-monitor/internal/fritz"
 	"fritz-monitor/internal/monitor"
+	"fritz-monitor/internal/storage"
 
 	"github.com/labstack/echo/v5"
 )
@@ -51,9 +54,16 @@ func duration(seconds *uint64) string {
 	return fmt.Sprintf("%dd %dh %dm", n/86400, n/3600%24, n/60%60)
 }
 
-func render(name string, status func() monitor.State) echo.HandlerFunc {
+func render(name string, status func() monitor.State, store *storage.Store) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		s := status()
+		history, err := store.Recent(c.Request().Context(), 100)
+		if err != nil {
+			return echo.NewHTTPError(500, "Could not load chart history")
+		}
+		s := struct {
+			monitor.State
+			History []fritz.Status
+		}{status(), history}
 		var buf bytes.Buffer
 		if err := pages.ExecuteTemplate(&buf, name, s); err != nil {
 			return err
@@ -63,38 +73,49 @@ func render(name string, status func() monitor.State) echo.HandlerFunc {
 	}
 }
 
-func metrics(status func() monitor.State) echo.HandlerFunc {
+func metrics(store *storage.Store) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		c.Response().Header().Set("Cache-Control", "no-store")
-		if !c.Request().URL.Query().Has("range") {
-			return c.JSON(http.StatusOK, status().History)
-		}
-		window, err := time.ParseDuration(c.QueryParam("range"))
-		if err != nil || window <= 0 {
-			return c.JSON(http.StatusBadRequest, map[string]string{
-				"error": "range must be a positive duration such as 5m or 24h",
-			})
-		}
-
-		history := status().History
-		now := time.Now()
-		start := now.Add(-window)
-		metrics := make([]fritz.Status, 0, len(history))
-		for _, sample := range history {
-			if !sample.At.Before(start) && !sample.At.After(now) {
-				metrics = append(metrics, sample)
+		w := c.Response()
+		w.Header().Set("Cache-Control", "no-store")
+		from, to := int64(math.MinInt64), int64(math.MaxInt64)
+		if c.Request().URL.Query().Has("range") {
+			window, err := time.ParseDuration(c.QueryParam("range"))
+			if err != nil || window <= 0 {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "range must be a positive duration such as 5m or 24h"})
 			}
+			now := time.Now()
+			from, to = now.Add(-window).UnixNano(), now.UnixNano()
 		}
-		return c.JSON(http.StatusOK, metrics)
+		w.Header().Set("Content-Type", "application/json")
+		encoder := json.NewEncoder(w)
+		prefix := "["
+		err := store.History(c.Request().Context(), from, to, func(s fritz.Status) error {
+			if _, err := io.WriteString(w, prefix); err != nil {
+				return err
+			}
+			prefix = ","
+			return encoder.Encode(s)
+		})
+		if err != nil {
+			if prefix == "[" {
+				return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Could not read metrics"})
+			}
+			return err
+		}
+		if prefix == "[" {
+			return c.JSON(http.StatusOK, []fritz.Status{})
+		}
+		_, err = io.WriteString(w, "]")
+		return err
 	}
 }
 
-func NewHandler(status func() monitor.State) http.Handler {
+func NewHandler(status func() monitor.State, store *storage.Store) http.Handler {
 	e := echo.New()
 	e.StaticFS("/static", echo.MustSubFS(files, "static"))
-	e.GET("/", render("index.html", status))
-	e.GET("/dashboard", render("dashboard.html", status))
-	e.GET("/api/metrics", metrics(status))
+	e.GET("/", render("index.html", status, store))
+	e.GET("/dashboard", render("dashboard.html", status, store))
+	e.GET("/api/metrics", metrics(store))
 	e.GET("/api/prometheus", prometheusMetrics(status))
 	e.GET("/api/status", func(c *echo.Context) error {
 		c.Response().Header().Set("Cache-Control", "no-store")

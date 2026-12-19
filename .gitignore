@@ -24,3 +24,9 @@ coverage.html
 .idea/
 *.swp
 *.swo
+
+# Local monitoring data
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*

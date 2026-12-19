@@ -7,12 +7,11 @@ import (
 	"time"
 
 	"fritz-monitor/internal/fritz"
-	"fritz-monitor/internal/monitor"
 )
 
 func TestPrometheusMetrics(t *testing.T) {
-	m := new(monitor.Monitor)
-	h := NewHandler(m.Status)
+	m := setup(t)
+	h := NewHandler(m.Status, m.store)
 	scrape := func() string {
 		t.Helper()
 		w := httptest.NewRecorder()
