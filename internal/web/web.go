@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"fritz-monitor/internal/fritz"
+	"fritz-monitor/internal/monitor"
+
 	"github.com/labstack/echo/v5"
 )
 
@@ -48,9 +50,9 @@ func duration(seconds *uint64) string {
 	return fmt.Sprintf("%dd %dh %dm", n/86400, n/3600%24, n/60%60)
 }
 
-func (m *Monitor) render(name string) echo.HandlerFunc {
+func render(name string, status func() monitor.State) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		s := m.status()
+		s := status()
 		var buf bytes.Buffer
 		if err := pages.ExecuteTemplate(&buf, name, s); err != nil {
 			return err
@@ -60,14 +62,14 @@ func (m *Monitor) render(name string) echo.HandlerFunc {
 	}
 }
 
-func (m *Monitor) Handler() http.Handler {
+func NewHandler(status func() monitor.State) http.Handler {
 	e := echo.New()
 	e.StaticFS("/static", echo.MustSubFS(files, "static"))
-	e.GET("/", m.render("index.html"))
-	e.GET("/dashboard", m.render("dashboard.html"))
+	e.GET("/", render("index.html", status))
+	e.GET("/dashboard", render("dashboard.html", status))
 	e.GET("/api/status", func(c *echo.Context) error {
 		c.Response().Header().Set("Cache-Control", "no-store")
-		s := m.status()
+		s := status()
 		if s.Error != "" {
 			return c.JSON(503, s)
 		}

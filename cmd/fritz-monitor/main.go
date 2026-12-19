@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"fritz-monitor/internal/fritz"
+	"fritz-monitor/internal/monitor"
 	"fritz-monitor/internal/web"
 
-	"github.com/go-co-op/gocron/v2"
 	"github.com/joho/godotenv"
 )
 
@@ -37,20 +37,15 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	monitor := new(web.Monitor)
-	scheduler, err := gocron.NewScheduler()
+	m, err := monitor.Start(ctx, client)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer scheduler.Shutdown()
-	_, err = scheduler.NewJob(gocron.DurationJob(5*time.Second), gocron.NewTask(collector(ctx, client, monitor)),
-		gocron.WithStartAt(gocron.WithStartImmediately()),
-		gocron.WithSingletonMode(gocron.LimitModeReschedule))
-	if err != nil {
-		log.Fatal(err)
-	}
-	scheduler.Start()
-	server := &http.Server{Addr: "127.0.0.1:8080", Handler: monitor.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	defer m.Shutdown()
+	server := &http.Server{
+		Addr:              "127.0.0.1:8080",
+		Handler:           web.NewHandler(m.Status),
+		ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		server.Close()
@@ -58,34 +53,5 @@ func main() {
 	log.Print("Dashboard at http://127.0.0.1:8080")
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
-	}
-}
-
-func collector(ctx context.Context, client *fritz.Client, monitor *web.Monitor) func() {
-	var previous fritz.Snapshot
-	var denied bool
-	return func() {
-		if denied || ctx.Err() != nil {
-			return
-		}
-		timeout, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-		sample, err := client.Poll(timeout, previous)
-		if ctx.Err() != nil {
-			return
-		}
-		if err != nil {
-			log.Print(err)
-			previous = fritz.Snapshot{}
-			denied = errors.Is(err, fritz.ErrAuth)
-			if denied {
-				monitor.ReportError("Access denied. Check credentials and permissions, then restart.")
-			} else {
-				monitor.ReportError("Router unavailable. Retrying…")
-			}
-			return
-		}
-		previous = sample
-		monitor.Record(sample)
 	}
 }

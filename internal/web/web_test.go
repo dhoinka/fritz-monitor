@@ -9,11 +9,12 @@ import (
 	"time"
 
 	"fritz-monitor/internal/fritz"
+	"fritz-monitor/internal/monitor"
 )
 
 func TestStatus(t *testing.T) {
-	m := new(Monitor)
-	h := m.Handler()
+	m := new(monitor.Monitor)
+	h := NewHandler(m.Status)
 	for i, code := range []int{503, 200, 503, 200} {
 		switch i {
 		case 1:
@@ -30,7 +31,7 @@ func TestStatus(t *testing.T) {
 		if w.Code != code || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal(w)
 		}
-		var got state
+		var got monitor.State
 		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
@@ -56,8 +57,8 @@ func TestStatus(t *testing.T) {
 }
 
 func TestDashboard(t *testing.T) {
-	m := new(Monitor)
-	h := m.Handler()
+	m := new(monitor.Monitor)
+	h := NewHandler(m.Status)
 	get := func(path string) string {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -68,7 +69,7 @@ func TestDashboard(t *testing.T) {
 		return w.Body.String()
 	}
 	page := get("/")
-	if !strings.Contains(page, `hx-trigger="every 5s"`) || !strings.Contains(page, "Connecting to router") {
+	if !strings.Contains(page, `hx-trigger="every 1s"`) || !strings.Contains(page, "Connecting to router") {
 		t.Fatal(page)
 	}
 	if !strings.Contains(page, "https://cdn.jsdelivr.net/npm/htmx.org@") || !strings.Contains(page, "integrity=\"sha384-") {
@@ -96,8 +97,8 @@ func TestDashboard(t *testing.T) {
 }
 
 func TestChartHistory(t *testing.T) {
-	m := new(Monitor)
-	h := m.Handler()
+	m := new(monitor.Monitor)
+	h := NewHandler(m.Status)
 	for i := 1; i <= 101; i++ {
 		m.Record(fritz.Snapshot{At: time.Unix(int64(i)*5, 0)})
 	}
@@ -117,10 +118,10 @@ func TestChartHistory(t *testing.T) {
 }
 
 func TestStatusJSONKeys(t *testing.T) {
-	m := new(Monitor)
+	m := new(monitor.Monitor)
 	m.Record(fritz.Snapshot{})
 	w := httptest.NewRecorder()
-	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/status", nil))
+	NewHandler(m.Status).ServeHTTP(w, httptest.NewRequest("GET", "/api/status", nil))
 	var response map[string]json.RawMessage
 	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)

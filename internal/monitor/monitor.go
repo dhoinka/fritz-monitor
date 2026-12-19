@@ -1,12 +1,14 @@
-package web
+package monitor
 
 import (
 	"sync"
 
+	"github.com/go-co-op/gocron/v2"
+
 	"fritz-monitor/internal/fritz"
 )
 
-type state struct {
+type State struct {
 	fritz.Snapshot
 	Error   string           `json:"error"`
 	History []fritz.Snapshot `json:"history"`
@@ -14,6 +16,7 @@ type state struct {
 
 // Published snapshots are immutable. Each reader gets a chronological copy.
 type Monitor struct {
+	scheduler   gocron.Scheduler
 	mu          sync.RWMutex
 	samples     [100]fritz.Snapshot
 	next, count int
@@ -35,10 +38,10 @@ func (m *Monitor) ReportError(message string) {
 	m.message = message
 }
 
-func (m *Monitor) status() state {
+func (m *Monitor) Status() State {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	s := state{Error: m.message, History: make([]fritz.Snapshot, m.count)}
+	s := State{Error: m.message, History: make([]fritz.Snapshot, m.count)}
 	if m.count == 0 {
 		if s.Error == "" {
 			s.Error = "Connecting to router…"
