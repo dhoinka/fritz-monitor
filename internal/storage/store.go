@@ -2,66 +2,21 @@ package storage
 
 import (
 	"context"
-	"database/sql"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
 
+	"fritz-monitor/internal/db"
 	"fritz-monitor/internal/fritz"
-	"fritz-monitor/internal/storage/db"
-
-	_ "modernc.org/sqlite"
 )
 
-//go:embed schema.sql
-var schema string
-
 type Store struct {
-	conn    *sql.DB
 	queries *db.Queries
 }
 
-func Open(ctx context.Context, path string) (*Store, error) {
-	conn, err := sql.Open("sqlite", path)
-	if err != nil {
-		return nil, fmt.Errorf("open SQLite: %w", err)
-	}
-	// Keep connection-local settings consistent. Page reads release the connection
-	// before writing to the network so slow clients cannot block the collector.
-	conn.SetMaxOpenConns(1)
-	if err := initialize(ctx, conn); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("initialize SQLite: %w", err)
-	}
-	return &Store{conn: conn, queries: db.New(conn)}, nil
-}
-
-func initialize(ctx context.Context, conn *sql.DB) error {
-	if _, err := conn.ExecContext(ctx, "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;"); err != nil {
-		return err
-	}
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	if _, err := tx.ExecContext(ctx, schema); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-func (s *Store) Close() error { return s.conn.Close() }
-
-func number[To, From int | int64 | uint64](v *From) *To {
-	if v == nil {
-		return nil
-	}
-	n := To(*v)
-	return &n
+func New(conn db.DBTX) *Store {
+	return &Store{queries: db.New(conn)}
 }
 
 func (s *Store) Insert(ctx context.Context, r fritz.Status) error {
@@ -71,8 +26,8 @@ func (s *Store) Insert(ctx context.Context, r fritz.Status) error {
 	}
 	return s.queries.InsertReading(ctx, db.InsertReadingParams{
 		CreateAt: r.At.UnixNano(), Model: r.Model, Firmware: r.Firmware, WanStatus: r.WANStatus, Ip: r.IP,
-		Uptime: number[int64](r.Uptime), WanSeconds: number[int64](r.WANSeconds),
-		Received: number[int64](r.Received), Sent: number[int64](r.Sent), Hosts: number[int64](r.Hosts),
+		Uptime: r.Uptime, WanSeconds: r.WANSeconds,
+		Received: r.Received, Sent: r.Sent, Hosts: r.Hosts,
 		Download: r.Download, Upload: r.Upload, Warnings: string(warnings),
 	})
 }
@@ -80,8 +35,8 @@ func (s *Store) Insert(ctx context.Context, r fritz.Status) error {
 func decode(row db.Reading) (fritz.Status, error) {
 	r := fritz.Status{
 		At: time.Unix(0, row.CreateAt), Model: row.Model, Firmware: row.Firmware, WANStatus: row.WanStatus, IP: row.Ip,
-		Uptime: number[uint64](row.Uptime), WANSeconds: number[uint64](row.WanSeconds),
-		Received: number[uint64](row.Received), Sent: number[uint64](row.Sent), Hosts: number[int](row.Hosts),
+		Uptime: row.Uptime, WANSeconds: row.WanSeconds,
+		Received: row.Received, Sent: row.Sent, Hosts: row.Hosts,
 		Download: row.Download, Upload: row.Upload,
 	}
 	if err := json.Unmarshal([]byte(row.Warnings), &r.Warnings); err != nil {

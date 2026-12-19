@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"fritz-monitor/internal/db"
 	"fritz-monitor/internal/fritz"
 	"fritz-monitor/internal/monitor"
 	"fritz-monitor/internal/storage"
@@ -20,11 +21,12 @@ type fixture struct {
 }
 
 func setup(t *testing.T) *fixture {
-	store, err := storage.Open(t.Context(), ":memory:")
+	conn, err := db.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { store.Close() })
+	t.Cleanup(func() { conn.Close() })
+	store := storage.New(conn)
 	return &fixture{new(monitor.Monitor), store, t}
 }
 
@@ -102,7 +104,7 @@ func TestDashboard(t *testing.T) {
 	s.Model = "<router>"
 	s.WANStatus = "Connected"
 	s.Download = new(float64)
-	s.Hosts = new(int)
+	s.Hosts = new(int64)
 	m.Record(*s)
 	fragment := get("/dashboard")
 	for _, want := range []string{"&lt;router&gt;", `data-points="[{`, `download&#34;:0`, `id="download" hx-swap-oob="true">0.00</strong>`, `id="hosts" hx-swap-oob="true">0</b>`, `id="wan-status" hx-swap-oob="true">Connected</b>`} {

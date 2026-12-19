@@ -46,12 +46,27 @@ func TestPoll(t *testing.T) {
 }
 
 func TestCounterWrapAndReset(t *testing.T) {
-	old, current := uint64(1<<32-500000), uint64(500000)
+	old, current := int64(1<<32-500000), int64(500000)
 	if got := rate(&old, &current, 2); got == nil || *got != 4 {
 		t.Fatal(got)
 	}
 	old = 600000
 	if rate(&old, &current, 2) != nil {
 		t.Fatal("counter reset produced traffic")
+	}
+}
+
+func TestNegativeCounter(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<Envelope><Body><GetTotalBytesSentResponse><NewTotalBytesSent>-1</NewTotalBytesSent></GetTotalBytesSentResponse></Body></Envelope>")
+	}))
+	defer server.Close()
+	c, err := New(server.URL, "user", "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.services = map[string]service{"WAN": {Type: "WAN", Path: "/control"}}
+	if _, err := c.call(t.Context(), "WAN", "GetTotalBytesSent"); err == nil {
+		t.Fatal("accepted negative counter")
 	}
 }

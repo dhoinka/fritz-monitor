@@ -1,10 +1,10 @@
 version: "2"
 sql:
   - engine: sqlite
-    schema: internal/storage/schema.sql
-    queries: internal/storage/queries.sql
+    schema: internal/db/migrations
+    queries: internal/db/queries
     gen:
       go:
         package: db
-        out: internal/storage/db
+        out: internal/db
         emit_pointers_for_null_types: true

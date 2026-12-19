@@ -90,16 +90,16 @@ func (c *Client) discover(ctx context.Context) error {
 }
 
 type reading struct {
-	Model      string  `xml:"NewModelName"`
-	Firmware   string  `xml:"NewSoftwareVersion"`
-	Uptime     *uint64 `xml:"NewUpTime"`
-	Status     string  `xml:"NewConnectionStatus"`
-	WANSeconds *uint64 `xml:"NewUptime"`
-	IP         string  `xml:"NewExternalIPAddress"`
-	Hosts      *int    `xml:"NewHostNumberOfEntries"`
-	Received   *uint64 `xml:"NewTotalBytesReceived"`
-	Sent       *uint64 `xml:"NewTotalBytesSent"`
-	Fault      string  `xml:"faultstring"`
+	Model      string `xml:"NewModelName"`
+	Firmware   string `xml:"NewSoftwareVersion"`
+	Uptime     *int64 `xml:"NewUpTime"`
+	Status     string `xml:"NewConnectionStatus"`
+	WANSeconds *int64 `xml:"NewUptime"`
+	IP         string `xml:"NewExternalIPAddress"`
+	Hosts      *int64 `xml:"NewHostNumberOfEntries"`
+	Received   *int64 `xml:"NewTotalBytesReceived"`
+	Sent       *int64 `xml:"NewTotalBytesSent"`
+	Fault      string `xml:"faultstring"`
 }
 
 func (c *Client) call(ctx context.Context, name, action string) (reading, error) {
@@ -123,6 +123,13 @@ func (c *Client) call(ctx context.Context, name, action string) (reading, error)
 	r := envelope.Body.Result
 	if r.Fault != "" {
 		err = errors.New(r.Fault)
+	}
+	if err == nil {
+		for _, n := range []*int64{r.Uptime, r.WANSeconds, r.Hosts, r.Received, r.Sent} {
+			if n != nil && *n < 0 {
+				return reading{}, fmt.Errorf("%s: negative router measurement", action)
+			}
+		}
 	}
 	return r, err
 }

@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"fritz-monitor/internal/db"
 	"fritz-monitor/internal/fritz"
 	"fritz-monitor/internal/monitor"
 	"fritz-monitor/internal/server"
@@ -40,11 +41,12 @@ func main() {
 	if path == "" {
 		path = "fritz-monitor.db"
 	}
-	store, err := storage.Open(ctx, path)
+	conn, err := db.Open(ctx, path)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer store.Close()
+	defer conn.Close()
+	store := storage.New(conn)
 	m, err := monitor.Start(ctx, client, store)
 	if err != nil {
 		log.Fatal(err)

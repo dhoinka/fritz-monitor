@@ -44,7 +44,7 @@ var pages = template.Must(template.New("dashboard").Funcs(template.FuncMap{
 	},
 }).ParseFS(files, "*.html"))
 
-func duration(seconds *uint64) string {
+func duration(seconds *int64) string {
 	if seconds == nil {
 		return "—"
 	}

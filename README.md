@@ -32,7 +32,7 @@ Run `go test ./...` for tests with a simulated router. See [AVM interfaces](http
 
 The monitor creates `fritz-monitor.db` in the working directory. Set `FRITZ_DB_PATH` to change the path. Readings survive restarts and are never automatically deleted. Allow for up to 17,280 readings per day. The database includes your WAN IP address. Keep the file and SQLite sidecars private.
 
-After editing `internal/storage/schema.sql` or `queries.sql`, run `sqlc generate` from the repository root (tested with sqlc 1.31.1). Generated Go code lives in `internal/storage/db`.
+After editing SQL in `internal/db/migrations/` or `internal/db/queries/`, run `sqlc generate` from the repository root (tested with sqlc 1.31.1). The `internal/db` package contains generated queries and handwritten SQLite setup in `sqlite.go`. The sibling `internal/storage` package maps rows to router readings and provides insert, recent and history operations.
 
 ### GET /api/metrics
 

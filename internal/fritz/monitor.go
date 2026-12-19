@@ -13,11 +13,11 @@ type Status struct {
 	Firmware   string    `json:"firmware"`
 	WANStatus  string    `json:"status"`
 	IP         string    `json:"ip"`
-	Uptime     *uint64   `json:"uptime"`
-	WANSeconds *uint64   `json:"wanSeconds"`
-	Received   *uint64   `json:"received"`
-	Sent       *uint64   `json:"sent"`
-	Hosts      *int      `json:"hosts"`
+	Uptime     *int64    `json:"uptime"`
+	WANSeconds *int64    `json:"wanSeconds"`
+	Received   *int64    `json:"received"`
+	Sent       *int64    `json:"sent"`
+	Hosts      *int64    `json:"hosts"`
 	Download   *float64  `json:"download"`
 	Upload     *float64  `json:"upload"`
 	Warnings   []string  `json:"warnings"`
@@ -87,7 +87,7 @@ func (c *Client) Poll(ctx context.Context, prev Status) (Status, error) {
 	return s, nil
 }
 
-func rate(old, current *uint64, seconds float64) *float64 {
+func rate(old, current *int64, seconds float64) *float64 {
 	if old == nil {
 		return nil
 	}
@@ -97,7 +97,7 @@ func rate(old, current *uint64, seconds float64) *float64 {
 		if *old > 0xffffffff || *old < 0xc0000000 || *current > 0x40000000 {
 			return nil
 		}
-		delta = uint64(uint32(delta))
+		delta += 1 << 32
 	}
 	mbps := float64(delta) * 8 / seconds / 1e6
 	return &mbps

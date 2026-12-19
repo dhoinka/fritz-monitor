@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"fritz-monitor/internal/db"
 	"fritz-monitor/internal/fritz"
 	"fritz-monitor/internal/storage"
 )
@@ -24,11 +25,12 @@ func (r *fakeRouter) Poll(_ context.Context, prev fritz.Status) (fritz.Status, e
 }
 
 func TestCollector(t *testing.T) {
-	store, err := storage.Open(t.Context(), ":memory:")
+	conn, err := db.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer conn.Close()
+	store := storage.New(conn)
 	m := Monitor{store: store}
 	router := new(fakeRouter)
 	poll := m.collector(t.Context(), router)
