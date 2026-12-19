@@ -1,19 +1,22 @@
 const el = (id) => document.getElementById(id);
+const canvas = el("traffic");
+const ctx = canvas.getContext("2d");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let points = [];
+let end = 0;
+let peak = 1;
+let frame;
 
-function chart() {
-  const canvas = document.querySelector("canvas"),
-    ctx = canvas.getContext("2d");
-  const w = canvas.clientWidth,
-    h = canvas.clientHeight,
-    d = devicePixelRatio;
-  canvas.width = w * d;
-  canvas.height = h * d;
-  ctx.scale(d, d);
-  const points = JSON.parse(canvas.dataset.points);
-  const end = points.at(-1)?.t ?? 0;
+function draw() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const d = devicePixelRatio;
+  if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
+    canvas.width = Math.round(w * d);
+    canvas.height = Math.round(h * d);
+  }
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.clearRect(0, 0, w, h);
   const span = Math.max(500000, end - (points[0]?.t ?? 0));
-  const peak = Math.max(1, ...points.flatMap((p) => [p.download, p.upload]));
-  el("scale").textContent = "0 – " + Math.ceil(peak) + " Mbps";
   ctx.fillStyle = "#e6edf3";
   for (let i = 0; i <= 4; i++) ctx.fillRect(0, ((h - 2) * i) / 4, w, 1);
   for (const [key, color] of [
@@ -30,7 +33,7 @@ function chart() {
         continue;
       }
       const x = w * (1 - (end - p.t) / span),
-        y = h - 2 - ((h - 4) * p[key]) / Math.ceil(peak);
+        y = h - 2 - ((h - 4) * p[key]) / peak;
       if (p.t - last > 12000) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
       last = p.t;
@@ -39,15 +42,33 @@ function chart() {
   }
 }
 
-// htmx restores width and height during settling, which clears the canvas.
-document.addEventListener("htmx:afterSettle", () => {
-  el("offline").hidden = true;
-  chart();
-});
-for (const event of ["htmx:sendError", "htmx:timeout", "htmx:responseError"]) {
-  document.addEventListener(event, () => {
-    el("offline").hidden = false;
-  });
+function updateChart() {
+  const next = JSON.parse(el("readings").dataset.points);
+  const targetEnd = next.at(-1)?.t ?? 0;
+  if (points.length && targetEnd === points.at(-1).t) return;
+
+  cancelAnimationFrame(frame);
+  const startEnd = end, startPeak = peak;
+  points = next;
+  const targetPeak = Math.ceil(Math.max(1, ...points.flatMap(p => [p.download, p.upload])));
+  el("scale").textContent = "0 – " + targetPeak + " Mbps";
+
+  const animate = !reducedMotion.matches && startEnd && targetEnd > startEnd && targetEnd - startEnd <= 12000;
+  const start = performance.now();
+  function paint(now) {
+    const progress = animate ? Math.min(1, Math.max(0, (now - start) / 400)) : 1;
+    const eased = 1 - (1 - progress) ** 3;
+    end = startEnd + (targetEnd - startEnd) * eased;
+    peak = startPeak + (targetPeak - startPeak) * eased;
+    draw();
+    if (progress < 1) frame = requestAnimationFrame(paint);
+  }
+  paint(start);
 }
-addEventListener("resize", chart);
-chart();
+
+document.addEventListener("htmx:afterRequest", (event) => {
+  el("offline").hidden = event.detail.successful;
+  if (event.detail.successful) updateChart();
+});
+addEventListener("resize", draw);
+updateChart();
