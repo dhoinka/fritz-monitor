@@ -8,12 +8,19 @@ import (
 )
 
 type Snapshot struct {
-	At                                 time.Time
-	Model, Firmware, Status, IP        string
-	Uptime, WANSeconds, Received, Sent *uint64
-	Hosts                              *int
-	Download, Upload                   *float64
-	Warnings                           []string
+	At         time.Time `json:"at"`
+	Model      string    `json:"model"`
+	Firmware   string    `json:"firmware"`
+	Status     string    `json:"status"`
+	IP         string    `json:"ip"`
+	Uptime     *uint64   `json:"uptime"`
+	WANSeconds *uint64   `json:"wanSeconds"`
+	Received   *uint64   `json:"received"`
+	Sent       *uint64   `json:"sent"`
+	Hosts      *int      `json:"hosts"`
+	Download   *float64  `json:"download"`
+	Upload     *float64  `json:"upload"`
+	Warnings   []string  `json:"warnings"`
 }
 
 // Poll is called serially by the background collector.

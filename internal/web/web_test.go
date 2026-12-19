@@ -1,23 +1,56 @@
 package web
 
 import (
+	"encoding/json"
+	"html"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"fritz-monitor/internal/fritz"
 )
 
 func TestStatus(t *testing.T) {
 	m := new(Monitor)
 	h := m.Handler()
-	for _, tc := range []struct {
-		s    *state
-		code int
-	}{{nil, 503}, {&state{Error: "offline"}, 503}, {&state{}, 200}} {
-		m.latest.Store(tc.s)
+	for i, code := range []int{503, 200, 503, 200} {
+		switch i {
+		case 1:
+			for n := 1; n <= 205; n++ {
+				m.Record(fritz.Snapshot{At: time.Unix(int64(n), 0)})
+			}
+		case 2:
+			m.ReportError("offline")
+		case 3:
+			m.Record(fritz.Snapshot{At: time.Unix(206, 0)})
+		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/status", nil))
-		if w.Code != tc.code || w.Header().Get("Cache-Control") != "no-store" {
+		if w.Code != code || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal(w)
+		}
+		var got state
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if got.History == nil || len(got.History) != 0 {
+				t.Fatal("expected empty array")
+			}
+			continue
+		}
+		last := int64(205)
+		if i == 3 {
+			last++
+		}
+		if len(got.History) != 100 || got.At.Unix() != last {
+			t.Fatal("incorrect history or latest sample")
+		}
+		for j, s := range got.History {
+			if s.At.Unix() != last-99+int64(j) {
+				t.Fatal("history out of order")
+			}
 		}
 	}
 }
@@ -46,18 +79,62 @@ func TestDashboard(t *testing.T) {
 			t.Fatal(asset)
 		}
 	}
-	s := new(state)
+	s := new(fritz.Snapshot)
 	s.Model = "<router>"
 	s.Download = new(float64)
 	s.Hosts = new(int)
-	m.latest.Store(s)
+	m.Record(*s)
 	fragment := get("/dashboard")
-	for _, want := range []string{"&lt;router&gt;", `data-download="0"`, "<strong>0.00</strong>", "Known hosts<b>0</b>"} {
+	for _, want := range []string{"&lt;router&gt;", `data-points="[{`, `download&#34;:0`, "<strong>0.00</strong>", "Known hosts<b>0</b>"} {
 		if !strings.Contains(fragment, want) {
 			t.Fatalf("missing %s in %s", want, fragment)
 		}
 	}
 	if strings.Contains(fragment, "<main") {
 		t.Fatal("polling container duplicated")
+	}
+}
+
+func TestChartHistory(t *testing.T) {
+	m := new(Monitor)
+	h := m.Handler()
+	for i := 1; i <= 101; i++ {
+		m.Record(fritz.Snapshot{At: time.Unix(int64(i)*5, 0)})
+	}
+	for _, path := range []string{"/", "/dashboard"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		_, rest, _ := strings.Cut(w.Body.String(), `data-points="`)
+		raw, _, _ := strings.Cut(rest, `"`)
+		var points []struct{ T int64 }
+		if err := json.Unmarshal([]byte(html.UnescapeString(raw)), &points); err != nil {
+			t.Fatal(err)
+		}
+		if len(points) != 100 || points[0].T != 10000 || points[99].T != 505000 {
+			t.Fatalf("%s: wrong chart history", path)
+		}
+	}
+}
+
+func TestStatusJSONKeys(t *testing.T) {
+	m := new(Monitor)
+	m.Record(fritz.Snapshot{})
+	w := httptest.NewRecorder()
+	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/status", nil))
+	var response map[string]json.RawMessage
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	var history []map[string]json.RawMessage
+	if err := json.Unmarshal(response["history"], &history); err != nil || len(history) != 1 {
+		t.Fatalf("invalid history: %s", w.Body)
+	}
+	if response["error"] == nil {
+		t.Error("missing error key")
+	}
+	for _, key := range strings.Fields("at model firmware status ip uptime wanSeconds received sent hosts download upload warnings") {
+		if response[key] == nil || history[0][key] == nil {
+			t.Errorf("missing JSON key %q", key)
+		}
 	}
 }

@@ -4,7 +4,7 @@
     <h1>{{or .Model "FRITZ!Box"}}</h1>
   </div>
   {{if .Error}}
-    <b id="status">No data</b>
+    <b id="status">{{if .History}}Stale{{else}}No data{{end}}</b>
   {{else}}
     <b id="status" class="online">Live</b>
   {{end}}
@@ -23,12 +23,10 @@
     </div>
   </div>
   <canvas id="traffic" aria-label="Recent download and upload rates in Mbps"
-          data-at="{{.At.UnixMilli}}"
-          data-download="{{if .Download}}{{.Download}}{{end}}"
-          data-upload="{{if .Upload}}{{.Upload}}{{end}}"></canvas>
+          data-points="{{points .History}}"></canvas>
   <footer>
     <span id="scale">Mbps</span>
-    <span>Last 5 minutes</span>
+    <span>{{len .History}} readings</span>
   </footer>
 </section>
 

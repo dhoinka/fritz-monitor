@@ -2,16 +2,12 @@ package web
 
 import (
 	"bytes"
-	"context"
 	"embed"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"html/template"
-	"log"
 	"net/http"
 	"strings"
-	"sync/atomic"
-	"time"
 
 	"fritz-monitor/internal/fritz"
 	"github.com/labstack/echo/v5"
@@ -29,6 +25,19 @@ var pages = template.Must(template.New("dashboard").Funcs(template.FuncMap{
 		return fmt.Sprintf("%.2f", *n)
 	},
 	"join": strings.Join,
+	"points": func(samples []fritz.Snapshot) (string, error) {
+		type point struct {
+			T        int64    `json:"t"`
+			Download *float64 `json:"download"`
+			Upload   *float64 `json:"upload"`
+		}
+		points := make([]point, len(samples))
+		for i, s := range samples {
+			points[i] = point{s.At.UnixMilli(), s.Download, s.Upload}
+		}
+		data, err := json.Marshal(points)
+		return string(data), err
+	},
 }).ParseFS(files, "*.html"))
 
 func duration(seconds *uint64) string {
@@ -41,52 +50,13 @@ func duration(seconds *uint64) string {
 
 func (m *Monitor) render(name string) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		s := m.latest.Load()
-		if s == nil {
-			s = &state{Error: "Connecting to router…"}
-		}
+		s := m.status()
 		var buf bytes.Buffer
 		if err := pages.ExecuteTemplate(&buf, name, s); err != nil {
 			return err
 		}
 		c.Response().Header().Set("Cache-Control", "no-store")
 		return c.HTMLBlob(http.StatusOK, buf.Bytes())
-	}
-}
-
-type state struct {
-	fritz.Snapshot
-	Error string
-}
-type Monitor struct{ latest atomic.Pointer[state] }
-
-func (m *Monitor) Run(ctx context.Context, c *fritz.Client) {
-	var previous fritz.Snapshot
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-	for {
-		timeout, cancel := context.WithTimeout(ctx, 10*time.Second)
-		sample, err := c.Poll(timeout, previous)
-		cancel()
-		if ctx.Err() != nil {
-			return
-		}
-		next := state{Snapshot: sample}
-		if err != nil {
-			log.Print(err)
-			next.Error = "Router unavailable. Retrying…"
-			if errors.Is(err, fritz.ErrAuth) {
-				m.latest.Store(&state{Error: "Access denied. Check credentials and permissions, then restart."})
-				return
-			}
-		}
-		previous = sample
-		m.latest.Store(&next)
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
 	}
 }
 
@@ -97,10 +67,7 @@ func (m *Monitor) Handler() http.Handler {
 	e.GET("/dashboard", m.render("dashboard.html"))
 	e.GET("/api/status", func(c *echo.Context) error {
 		c.Response().Header().Set("Cache-Control", "no-store")
-		s := m.latest.Load()
-		if s == nil {
-			return c.JSON(503, state{Error: "Connecting to router…"})
-		}
+		s := m.status()
 		if s.Error != "" {
 			return c.JSON(503, s)
 		}
