@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"strings"
 
-	"fritz-monitor/internal/fritz"
-	"fritz-monitor/internal/monitor"
-	"fritz-monitor/internal/storage"
+	"github.com/dhoinka/fritz-monitor/internal/fritz"
+	"github.com/dhoinka/fritz-monitor/internal/monitor"
+	"github.com/dhoinka/fritz-monitor/internal/storage"
 
 	"github.com/labstack/echo/v5"
 )

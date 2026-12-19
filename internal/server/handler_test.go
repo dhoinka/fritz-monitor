@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"fritz-monitor/internal/db"
-	"fritz-monitor/internal/fritz"
-	"fritz-monitor/internal/monitor"
-	"fritz-monitor/internal/storage"
+	"github.com/dhoinka/fritz-monitor/internal/db"
+	"github.com/dhoinka/fritz-monitor/internal/fritz"
+	"github.com/dhoinka/fritz-monitor/internal/monitor"
+	"github.com/dhoinka/fritz-monitor/internal/storage"
 )
 
 type fixture struct {

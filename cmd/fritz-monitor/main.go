@@ -8,11 +8,11 @@ import (
 	"os/signal"
 	"syscall"
 
-	"fritz-monitor/internal/db"
-	"fritz-monitor/internal/fritz"
-	"fritz-monitor/internal/monitor"
-	"fritz-monitor/internal/server"
-	"fritz-monitor/internal/storage"
+	"github.com/dhoinka/fritz-monitor/internal/db"
+	"github.com/dhoinka/fritz-monitor/internal/fritz"
+	"github.com/dhoinka/fritz-monitor/internal/monitor"
+	"github.com/dhoinka/fritz-monitor/internal/server"
+	"github.com/dhoinka/fritz-monitor/internal/storage"
 
 	"github.com/joho/godotenv"
 )
@@ -52,7 +52,11 @@ func main() {
 		log.Fatal(err)
 	}
 	defer m.Shutdown()
-	if err := server.Start(ctx, m.Status, store); err != nil {
+	address := os.Getenv("FRITZ_LISTEN_ADDR")
+	if address == "" {
+		address = "127.0.0.1:8080"
+	}
+	if err := server.Start(ctx, address, m.Status, store); err != nil {
 		log.Fatal(err)
 	}
 }

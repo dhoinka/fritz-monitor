@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"fritz-monitor/internal/db"
-	"fritz-monitor/internal/fritz"
+	"github.com/dhoinka/fritz-monitor/internal/db"
+	"github.com/dhoinka/fritz-monitor/internal/fritz"
 )
 
 type Store struct {

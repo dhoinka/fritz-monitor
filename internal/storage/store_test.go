@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"fritz-monitor/internal/db"
-	"fritz-monitor/internal/fritz"
+	"github.com/dhoinka/fritz-monitor/internal/db"
+	"github.com/dhoinka/fritz-monitor/internal/fritz"
 )
 
 func TestReopen(t *testing.T) {

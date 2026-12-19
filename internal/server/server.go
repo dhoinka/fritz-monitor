@@ -5,17 +5,17 @@ import (
 	"net/http"
 	"time"
 
-	"fritz-monitor/internal/handler"
-	"fritz-monitor/internal/monitor"
-	"fritz-monitor/internal/storage"
+	"github.com/dhoinka/fritz-monitor/internal/handler"
+	"github.com/dhoinka/fritz-monitor/internal/monitor"
+	"github.com/dhoinka/fritz-monitor/internal/storage"
 
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 )
 
-func Start(ctx context.Context, status func() monitor.State, store *storage.Store) error {
+func Start(ctx context.Context, address string, status func() monitor.State, store *storage.Store) error {
 	config := echo.StartConfig{
-		Address: "127.0.0.1:8080",
+		Address: address,
 		BeforeServeFunc: func(s *http.Server) error {
 			s.ReadHeaderTimeout = 5 * time.Second
 			return nil

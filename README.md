@@ -1,6 +1,26 @@
 # FRITZ!Box monitor
 
-Enable TR-064 application access on the router and use a FRITZ!Box account with permission to read router information. Run `go run ./cmd/fritz-monitor` from the project root. The monitor loads an optional `.env` from the working directory at startup. Existing environment variables take precedence. Restart after editing the file.
+A self-hosted dashboard and Prometheus exporter for FRITZ!Box WAN traffic and router status. The monitor reads data over TR-064 and stores readings in SQLite.
+
+Enable TR-064 application access on the router and use a FRITZ!Box account with permission to read router information.
+
+## Run with Docker
+
+Copy [`.env.example`](.env.example) to `.env` and set your router credentials. For Docker's `--env-file`, enter values without surrounding quotes (Docker passes quotes literally). Set `FRITZ_URL` if your router uses a different address; it must be reachable from the container.
+
+```sh
+docker build -t fritz-monitor .
+docker volume create fritz-monitor-data
+docker run --rm --name fritz-monitor --env-file .env \
+  -p 127.0.0.1:8080:8080 \
+  -v fritz-monitor-data:/data fritz-monitor
+```
+
+Open [http://127.0.0.1:8080/](http://127.0.0.1:8080/). The named volume preserves readings when the container is removed. If you substitute a bind mount, make it writable by the container's UID/GID `10001:10001`. The dashboard and APIs have no login; keep the loopback port mapping unless you put them behind authenticated access.
+
+## Run from source
+
+Use the Go version in [`go.mod`](go.mod). Run `go run ./cmd/fritz-monitor` from the project root. The monitor loads an optional `.env` from the working directory at startup. Existing environment variables take precedence. Restart after editing the file.
 
 ```dotenv
 FRITZ_USER=your-username
@@ -20,7 +40,7 @@ Alternatively, use this zsh prompt to supply credentials for one run.
 )
 ```
 
-Open http://127.0.0.1:8080/ or fetch the latest JSON from /api/status. Stop with Ctrl+C. Restart after correcting an access denial.
+Open http://127.0.0.1:8080/ or fetch the latest JSON from `/api/status`. Set `FRITZ_LISTEN_ADDR` to override the default listening address (`127.0.0.1:8080` from source, `0.0.0.0:8080` inside the container). Stop with Ctrl+C. Restart after correcting an access denial.
 
 The default FRITZ_URL is http://192.168.178.1:49000. HTTP Digest leaves monitoring data unencrypted. Use only on a trusted LAN or set FRITZ_URL to an HTTPS origin such as https://fritz.box:49443 with a trusted, matching certificate.
 
@@ -28,9 +48,9 @@ One collector polls every five seconds. Rates in decimal Mbps need two successfu
 
 Run `go test ./...` for tests with a simulated router. See [AVM interfaces](https://avm.de/schnittstellen/) for TR-064 service specifications.
 
-### SQLite storage
+## SQLite storage
 
-The monitor creates `fritz-monitor.db` in the working directory. Set `FRITZ_DB_PATH` to change the path. Readings survive restarts and are never automatically deleted. Allow for up to 17,280 readings per day. The database includes your WAN IP address. Keep the file and SQLite sidecars private.
+The monitor creates `fritz-monitor.db` in the working directory when run from source, or in `/data` in Docker. Set `FRITZ_DB_PATH` to change the path. Readings survive restarts and are never automatically deleted. Allow for up to 17,280 readings per day. The database includes your WAN IP address. Keep the file and SQLite sidecars private.
 
 After editing SQL in `internal/db/migrations/` or `internal/db/queries/`, run `sqlc generate` from the repository root (tested with sqlc 1.31.1). The `internal/db` package contains generated queries and handwritten SQLite setup in `sqlite.go`. The sibling `internal/storage` package maps rows to router readings and provides insert, recent and history operations.
 

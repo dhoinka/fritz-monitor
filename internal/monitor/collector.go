@@ -6,8 +6,8 @@ import (
 	"log"
 	"time"
 
-	"fritz-monitor/internal/fritz"
-	"fritz-monitor/internal/storage"
+	"github.com/dhoinka/fritz-monitor/internal/fritz"
+	"github.com/dhoinka/fritz-monitor/internal/storage"
 
 	"github.com/go-co-op/gocron/v2"
 )

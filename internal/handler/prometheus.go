@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"fritz-monitor/internal/monitor"
+	"github.com/dhoinka/fritz-monitor/internal/monitor"
 
 	"github.com/labstack/echo/v5"
 )

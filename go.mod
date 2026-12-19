@@ -1,4 +1,4 @@
-module fritz-monitor
+module github.com/dhoinka/fritz-monitor
 
 go 1.27.5
 

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"fritz-monitor/internal/fritz"
+	"github.com/dhoinka/fritz-monitor/internal/fritz"
 )
 
 func TestPrometheusMetrics(t *testing.T) {
