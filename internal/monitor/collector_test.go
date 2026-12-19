@@ -11,15 +11,15 @@ import (
 
 type fakeRouter struct{ calls int }
 
-func (r *fakeRouter) Poll(_ context.Context, prev fritz.Snapshot) (fritz.Snapshot, error) {
+func (r *fakeRouter) Poll(_ context.Context, prev fritz.Status) (fritz.Status, error) {
 	r.calls++
 	switch r.calls {
 	case 2:
-		return fritz.Snapshot{}, errors.New("offline")
+		return fritz.Status{}, errors.New("offline")
 	case 4:
-		return fritz.Snapshot{}, fritz.ErrAuth
+		return fritz.Status{}, fritz.ErrAuth
 	}
-	return fritz.Snapshot{At: time.Unix(int64(r.calls), 0)}, nil
+	return fritz.Status{At: time.Unix(int64(r.calls), 0)}, nil
 }
 
 func TestCollector(t *testing.T) {

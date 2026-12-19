@@ -28,7 +28,7 @@ var pages = template.Must(template.New("dashboard").Funcs(template.FuncMap{
 		return fmt.Sprintf("%.2f", *n)
 	},
 	"join": strings.Join,
-	"points": func(samples []fritz.Snapshot) (string, error) {
+	"points": func(samples []fritz.Status) (string, error) {
 		type point struct {
 			T        int64    `json:"t"`
 			Download *float64 `json:"download"`
@@ -79,7 +79,7 @@ func metrics(status func() monitor.State) echo.HandlerFunc {
 		history := status().History
 		now := time.Now()
 		start := now.Add(-window)
-		metrics := make([]fritz.Snapshot, 0, len(history))
+		metrics := make([]fritz.Status, 0, len(history))
 		for _, sample := range history {
 			if !sample.At.Before(start) && !sample.At.After(now) {
 				metrics = append(metrics, sample)

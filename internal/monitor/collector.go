@@ -12,7 +12,7 @@ import (
 )
 
 type Poller interface {
-	Poll(context.Context, fritz.Snapshot) (fritz.Snapshot, error)
+	Poll(context.Context, fritz.Status) (fritz.Status, error)
 }
 
 // Start polls immediately and skips ticks while a previous poll is running.
@@ -40,7 +40,7 @@ func Start(ctx context.Context, client Poller) (*Monitor, error) {
 func (m *Monitor) Shutdown() error { return m.scheduler.Shutdown() }
 
 func (m *Monitor) collector(ctx context.Context, client Poller) func() {
-	var previous fritz.Snapshot
+	var previous fritz.Status
 	var denied bool
 	return func() {
 		if denied || ctx.Err() != nil {
@@ -54,7 +54,7 @@ func (m *Monitor) collector(ctx context.Context, client Poller) func() {
 		}
 		if err != nil {
 			log.Print(err)
-			previous = fritz.Snapshot{}
+			previous = fritz.Status{}
 			denied = errors.Is(err, fritz.ErrAuth)
 			if denied {
 				m.ReportError("Access denied. Check credentials and permissions, then restart.")

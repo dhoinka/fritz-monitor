@@ -19,12 +19,12 @@ func TestStatus(t *testing.T) {
 		switch i {
 		case 1:
 			for n := 1; n <= 205; n++ {
-				m.Record(fritz.Snapshot{At: time.Unix(int64(n), 0)})
+				m.Record(fritz.Status{At: time.Unix(int64(n), 0)})
 			}
 		case 2:
 			m.ReportError("offline")
 		case 3:
-			m.Record(fritz.Snapshot{At: time.Unix(206, 0)})
+			m.Record(fritz.Status{At: time.Unix(206, 0)})
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/status", nil))
@@ -78,13 +78,14 @@ func TestDashboard(t *testing.T) {
 			t.Fatal(asset)
 		}
 	}
-	s := new(fritz.Snapshot)
+	s := new(fritz.Status)
 	s.Model = "<router>"
+	s.WANStatus = "Connected"
 	s.Download = new(float64)
 	s.Hosts = new(int)
 	m.Record(*s)
 	fragment := get("/dashboard")
-	for _, want := range []string{"&lt;router&gt;", `data-points="[{`, `download&#34;:0`, "<strong>0.00</strong>", "Known hosts<b>0</b>"} {
+	for _, want := range []string{"&lt;router&gt;", `data-points="[{`, `download&#34;:0`, "<strong>0.00</strong>", "Known hosts<b>0</b>", "WAN status<b>Connected</b>"} {
 		if !strings.Contains(fragment, want) {
 			t.Fatalf("missing %s in %s", want, fragment)
 		}
@@ -98,7 +99,7 @@ func TestChartHistory(t *testing.T) {
 	m := new(monitor.Monitor)
 	h := NewHandler(m.Status)
 	for i := 1; i <= 101; i++ {
-		m.Record(fritz.Snapshot{At: time.Unix(int64(i)*5, 0)})
+		m.Record(fritz.Status{At: time.Unix(int64(i)*5, 0)})
 	}
 	for _, path := range []string{"/", "/dashboard"} {
 		w := httptest.NewRecorder()
@@ -117,7 +118,7 @@ func TestChartHistory(t *testing.T) {
 
 func TestStatusJSONKeys(t *testing.T) {
 	m := new(monitor.Monitor)
-	m.Record(fritz.Snapshot{})
+	m.Record(fritz.Status{})
 	w := httptest.NewRecorder()
 	NewHandler(m.Status).ServeHTTP(w, httptest.NewRequest("GET", "/api/status", nil))
 	var response map[string]json.RawMessage
@@ -141,7 +142,7 @@ func TestMetrics(t *testing.T) {
 	now := time.Now()
 	m := new(monitor.Monitor)
 	for _, age := range []time.Duration{25 * time.Hour, 2 * time.Hour, time.Minute} {
-		m.Record(fritz.Snapshot{At: now.Add(-age)})
+		m.Record(fritz.Status{At: now.Add(-age)})
 	}
 	m.ReportError("offline")
 	h := NewHandler(m.Status)
@@ -167,7 +168,7 @@ func TestMetrics(t *testing.T) {
 			if tc.code != 200 {
 				return
 			}
-			var got []fritz.Snapshot
+			var got []fritz.Status
 			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got == nil || len(got) != tc.count {
 				t.Fatal(w.Body)
 			}

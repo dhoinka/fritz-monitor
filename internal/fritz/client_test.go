@@ -39,7 +39,7 @@ func TestPoll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := c.Poll(t.Context(), Snapshot{})
+	s, err := c.Poll(t.Context(), Status{})
 	if err != nil || len(s.Warnings) > 0 || s.Model != "7590" || *s.Uptime != 123 || s.WANSeconds == nil || *s.WANSeconds != 45 || s.IP != "192.0.2.1" || *s.Hosts != 3 || *s.Received != 900 || *s.Sent != 100 || s.Download != nil {
 		t.Fatalf("%+v %v", s, err)
 	}

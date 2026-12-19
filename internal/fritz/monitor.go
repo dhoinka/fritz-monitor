@@ -7,11 +7,11 @@ import (
 	"time"
 )
 
-type Snapshot struct {
+type Status struct {
 	At         time.Time `json:"at"`
 	Model      string    `json:"model"`
 	Firmware   string    `json:"firmware"`
-	Status     string    `json:"status"`
+	WANStatus  string    `json:"status"`
 	IP         string    `json:"ip"`
 	Uptime     *uint64   `json:"uptime"`
 	WANSeconds *uint64   `json:"wanSeconds"`
@@ -24,39 +24,39 @@ type Snapshot struct {
 }
 
 // Poll is called serially by the background collector.
-func (c *Client) Poll(ctx context.Context, prev Snapshot) (Snapshot, error) {
+func (c *Client) Poll(ctx context.Context, prev Status) (Status, error) {
 	if c.services == nil {
 		if err := c.discover(ctx); err != nil {
-			return Snapshot{}, err
+			return Status{}, err
 		}
 	}
 	info, err := c.call(ctx, "DeviceInfo", "GetInfo")
 	if err != nil {
 		c.services = nil
-		return Snapshot{}, fmt.Errorf("device info: %w", err)
+		return Status{}, fmt.Errorf("device info: %w", err)
 	}
-	s := Snapshot{Model: info.Model, Firmware: info.Firmware, Uptime: info.Uptime}
+	s := Status{Model: info.Model, Firmware: info.Firmware, Uptime: info.Uptime}
 	if s.Uptime == nil {
-		return Snapshot{}, errors.New("missing device uptime")
+		return Status{}, errors.New("missing device uptime")
 	}
 	active := ""
 	for _, name := range []string{"WANPPPConnection", "WANIPConnection"} {
 		r, err := c.call(ctx, name, "GetStatusInfo")
 		if errors.Is(err, ErrAuth) {
-			return Snapshot{}, err
+			return Status{}, err
 		}
-		if err == nil && (s.Status == "" || r.Status == "Connected") {
+		if err == nil && (s.WANStatus == "" || r.Status == "Connected") {
 			active = name
-			s.Status, s.WANSeconds = r.Status, r.WANSeconds
-			if s.Status == "Connected" {
+			s.WANStatus, s.WANSeconds = r.Status, r.WANSeconds
+			if s.WANStatus == "Connected" {
 				break
 			}
 		}
 	}
-	if s.Status == "" {
+	if s.WANStatus == "" {
 		s.Warnings = append(s.Warnings, "WAN status unavailable")
 	}
-	if s.Status == "Connected" {
+	if s.WANStatus == "Connected" {
 		r, err := c.call(ctx, active, "GetExternalIPAddress")
 		if err != nil || r.IP == "" {
 			s.Warnings = append(s.Warnings, "WAN address unavailable")
@@ -80,7 +80,7 @@ func (c *Client) Poll(ctx context.Context, prev Snapshot) (Snapshot, error) {
 	}
 	s.Received, s.Sent = rx.Received, tx.Sent
 	elapsed := s.At.Sub(prev.At).Seconds()
-	if elapsed > 0 && elapsed < 20 && prev.Uptime != nil && *s.Uptime >= *prev.Uptime && s.Status == prev.Status && (s.WANSeconds == nil || prev.WANSeconds == nil || *s.WANSeconds >= *prev.WANSeconds) {
+	if elapsed > 0 && elapsed < 20 && prev.Uptime != nil && *s.Uptime >= *prev.Uptime && s.WANStatus == prev.WANStatus && (s.WANSeconds == nil || prev.WANSeconds == nil || *s.WANSeconds >= *prev.WANSeconds) {
 		s.Download = rate(prev.Received, s.Received, elapsed)
 		s.Upload = rate(prev.Sent, s.Sent, elapsed)
 	}
