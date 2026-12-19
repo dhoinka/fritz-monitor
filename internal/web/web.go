@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"fritz-monitor/internal/fritz"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 //go:embed *.html static
@@ -40,7 +40,7 @@ func duration(seconds *uint64) string {
 }
 
 func (m *Monitor) render(name string) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		s := m.latest.Load()
 		if s == nil {
 			s = &state{Error: "Connecting to router…"}
@@ -95,7 +95,7 @@ func (m *Monitor) Handler() http.Handler {
 	e.StaticFS("/static", echo.MustSubFS(files, "static"))
 	e.GET("/", m.render("index.html"))
 	e.GET("/dashboard", m.render("dashboard.html"))
-	e.GET("/api/status", func(c echo.Context) error {
+	e.GET("/api/status", func(c *echo.Context) error {
 		c.Response().Header().Set("Cache-Control", "no-store")
 		s := m.latest.Load()
 		if s == nil {
