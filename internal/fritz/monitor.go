@@ -1,0 +1,97 @@
+package fritz
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+type Snapshot struct {
+	At                                 time.Time
+	Model, Firmware, Status, IP        string
+	Uptime, WANSeconds, Received, Sent *uint64
+	Hosts                              *int
+	Download, Upload                   *float64
+	Warnings                           []string
+}
+
+// Poll is called serially by the background collector.
+func (c *Client) Poll(ctx context.Context, prev Snapshot) (Snapshot, error) {
+	if c.services == nil {
+		if err := c.discover(ctx); err != nil {
+			return Snapshot{}, err
+		}
+	}
+	info, err := c.call(ctx, "DeviceInfo", "GetInfo")
+	if err != nil {
+		c.services = nil
+		return Snapshot{}, fmt.Errorf("device info: %w", err)
+	}
+	s := Snapshot{Model: info.Model, Firmware: info.Firmware, Uptime: info.Uptime}
+	if s.Uptime == nil {
+		return Snapshot{}, errors.New("missing device uptime")
+	}
+	active := ""
+	for _, name := range []string{"WANPPPConnection", "WANIPConnection"} {
+		r, err := c.call(ctx, name, "GetStatusInfo")
+		if errors.Is(err, ErrAuth) {
+			return Snapshot{}, err
+		}
+		if err == nil && (s.Status == "" || r.Status == "Connected") {
+			active = name
+			s.Status, s.WANSeconds = r.Status, r.WANSeconds
+			if s.Status == "Connected" {
+				break
+			}
+		}
+	}
+	if s.Status == "" {
+		s.Warnings = append(s.Warnings, "WAN status unavailable")
+	}
+	if s.Status == "Connected" {
+		r, err := c.call(ctx, active, "GetExternalIPAddress")
+		if err != nil || r.IP == "" {
+			s.Warnings = append(s.Warnings, "WAN address unavailable")
+		} else {
+			s.IP = r.IP
+		}
+	}
+	hosts, err := c.call(ctx, "Hosts", "GetHostNumberOfEntries")
+	if err != nil || hosts.Hosts == nil {
+		s.Warnings = append(s.Warnings, "Host count unavailable")
+	} else {
+		s.Hosts = hosts.Hosts
+	}
+	const wan = "WANCommonInterfaceConfig"
+	rx, e1 := c.call(ctx, wan, "GetTotalBytesReceived")
+	tx, e2 := c.call(ctx, wan, "GetTotalBytesSent")
+	s.At = time.Now()
+	if e1 != nil || e2 != nil || rx.Received == nil || tx.Sent == nil {
+		s.Warnings = append(s.Warnings, "Traffic counters unavailable")
+		return s, nil
+	}
+	s.Received, s.Sent = rx.Received, tx.Sent
+	elapsed := s.At.Sub(prev.At).Seconds()
+	if elapsed > 0 && elapsed < 20 && prev.Uptime != nil && *s.Uptime >= *prev.Uptime && s.Status == prev.Status && (s.WANSeconds == nil || prev.WANSeconds == nil || *s.WANSeconds >= *prev.WANSeconds) {
+		s.Download = rate(prev.Received, s.Received, elapsed)
+		s.Upload = rate(prev.Sent, s.Sent, elapsed)
+	}
+	return s, nil
+}
+
+func rate(old, current *uint64, seconds float64) *float64 {
+	if old == nil {
+		return nil
+	}
+	// TR-064 ui4 counters wrap at 4 GiB.
+	delta := *current - *old
+	if *current < *old {
+		if *old > 0xffffffff || *old < 0xc0000000 || *current > 0x40000000 {
+			return nil
+		}
+		delta = uint64(uint32(delta))
+	}
+	mbps := float64(delta) * 8 / seconds / 1e6
+	return &mbps
+}

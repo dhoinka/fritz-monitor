@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FRITZ!Box monitor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f8;color:#182d43;font:16px system-ui;font-variant-numeric:tabular-nums}
+main{width:min(920px,92%);margin:7vh auto}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,footer{font-size:13px;color:#52667c}
+h1{font-size:clamp(24px,5vw,36px);letter-spacing:-1px;margin:6px 0}
+#status{padding:9px 16px;border-radius:22px;background:#ffeacb;color:#874b00}
+#status.online{background:#d4f4e7;color:#10694c}
+section{background:white;border:1px solid #dfe6ed;border-radius:18px;padding:24px;margin:20px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+strong{font-size:clamp(28px,5vw,44px);display:block}
+#down{color:#0065bc}#up{color:#087965}
+canvas{display:block;width:100%;height:180px;margin:16px 0 8px}
+.row{padding:12px 0;border-bottom:1px solid #edf1f5}
+.row:last-child{border:0}
+#message{color:#994800}
+@media(max-width:550px){.grid.details{grid-template-columns:1fr;gap:0}section{padding:16px}}
+</style>
+<main>
+<header><div><small>NETWORK MONITOR</small><h1 id="model">FRITZ!Box</h1></div><b id="status">Waiting</b></header>
+<p id="message" role="status">Connecting to router…</p>
+<section>
+<div class="grid"><div id="down">↓ Download<strong id="Download">—</strong></div><div id="up">↑ Upload<strong id="Upload">—</strong></div></div>
+<canvas aria-label="Recent download and upload rates in Mbps"></canvas>
+<footer><span id="scale">Mbps</span><span>Last 5 minutes</span></footer>
+</section>
+<section class="grid details">
+<div><div class="row">Router uptime<b id="Uptime"></b></div><div class="row">FRITZ!OS<b id="Firmware"></b></div><div class="row">Known hosts<b id="Hosts"></b></div></div>
+<div><div class="row">WAN status<b id="Status"></b></div><div class="row">WAN uptime<b id="WANSeconds"></b></div><div class="row">WAN IPv4<b id="IP"></b></div></div>
+</section>
+<footer><span>Refresh every 5 seconds</span><span id="updated"></span></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const duration=n=>n==null?'—':Math.floor(n/86400)+'d '+Math.floor(n/3600%24)+'h '+Math.floor(n/60%60)+'m'
+let points=[]
+function chart(){
+ const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio
+ canvas.width=w*d;canvas.height=h*d;ctx.scale(d,d)
+ const now=Date.now()
+ points=points.filter(p=>now-p.t<=300000)
+ const peak=Math.max(1,...points.flatMap(p=>[p.Download,p.Upload]))
+ el('scale').textContent='0 – '+Math.ceil(peak)+' Mbps'
+ ctx.fillStyle='#e6edf3'
+ for(let i=0;i<=4;i++)ctx.fillRect(0,(h-2)*i/4,w,1)
+ for(const [key,color] of [['Download','#0065bc'],['Upload','#087965']]){
+ ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=2.5
+ let last=0
+ for(const p of points){
+ if(p[key]==null){last=0;continue}
+ const x=w*(1-(now-p.t)/300000),y=h-2-(h-4)*p[key]/Math.ceil(peak)
+ if(p.t-last>12000)ctx.moveTo(x,y);else ctx.lineTo(x,y)
+ last=p.t
+ }
+ ctx.stroke()
+ }
+}
+function render(s){
+ el('model').textContent=s.Model||'FRITZ!Box'
+ el('status').textContent=s.Error?'No data':'Live'
+ el('status').classList.toggle('online',!s.Error)
+ el('message').textContent=s.Error||s.Warnings?.join(' · ')||''
+ for(const k of ['Status','IP','Firmware','Hosts'])el(k).textContent=s[k]===''?'—':s[k]??'—'
+ for(const k of ['Uptime','WANSeconds'])el(k).textContent=duration(s[k])
+ for(const k of ['Download','Upload'])el(k).textContent=s[k]?.toFixed(2)??'—'
+ el('updated').textContent=s.Error?'':'Updated '+new Date(s.At).toLocaleTimeString()
+ if(!s.Error && points.at(-1)?.At!==s.At)points.push({...s,t:Date.parse(s.At)})
+ chart()
+}
+async function refresh(){
+ try{
+ const response=await fetch('/api/status',{signal:AbortSignal.timeout(4000)})
+ render(await response.json())
+ }catch{render({Error:'Monitor unavailable. Retrying…'})}
+ setTimeout(refresh,5000)
+}
+addEventListener('resize',chart)
+refresh()
+</script>
+</html>

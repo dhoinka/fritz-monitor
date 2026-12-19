@@ -1,0 +1,26 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+
+# Go binaries and build output
+/fritz-monitor
+/bin/
+/dist/
+*.exe
+*.test
+*.test.exe
+
+# Coverage and profiling
+/coverage/
+coverage.out
+coverage.html
+*.coverprofile
+*.prof
+
+# Local logs and editor files
+*.log
+.DS_Store
+.idea/
+*.swp
+*.swo
