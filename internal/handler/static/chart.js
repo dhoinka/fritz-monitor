@@ -66,9 +66,11 @@ function updateChart() {
   paint(start);
 }
 
-document.addEventListener("htmx:afterRequest", (event) => {
-  el("offline").hidden = event.detail.successful;
-  if (event.detail.successful) updateChart();
+document.querySelector("main").addEventListener("htmx:finally:request", (event) => {
+  const { ctx } = event.detail;
+  const successful = ctx.status === "swapped" && ctx.response.raw.ok;
+  el("offline").hidden = successful;
+  if (successful) updateChart();
 });
 addEventListener("resize", draw);
 updateChart();
