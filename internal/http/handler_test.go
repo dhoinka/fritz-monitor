@@ -67,7 +67,7 @@ func TestDashboard(t *testing.T) {
 		return w.Body.String()
 	}
 	page := get("/")
-	if !strings.Contains(page, `hx-trigger="every 1s"`) || !strings.Contains(page, "Connecting to router") {
+	if !strings.Contains(page, `hx-trigger="every 5s"`) || !strings.Contains(page, "Connecting to router") {
 		t.Fatal(page)
 	}
 	if !strings.Contains(page, "https://cdn.jsdelivr.net/npm/htmx.org@") || !strings.Contains(page, "integrity=\"sha384-") {

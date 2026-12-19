@@ -34,6 +34,21 @@ Returns all retained snapshots as a JSON array, oldest first. Optionally filter 
 
 The 100-reading buffer normally covers about eight minutes. A longer range returns only the available readings. During an outage, matching readings remain available. No matches returns `[]`.
 
+### GET /api/prometheus
+
+Prometheus can scrape the latest in-memory reading from the same host.
+
+```yaml
+scrape_configs:
+  - job_name: fritz-monitor
+    metrics_path: /api/prometheus
+    scrape_interval: 5s
+    static_configs:
+      - targets: ["127.0.0.1:8080"]
+```
+
+The endpoint returns HTTP 200 even during router outages. `fritz_up` reports poll success and `fritz_wan_connected` reports WAN connectivity. Failed polls suppress stale measurements but retain `fritz_last_success_timestamp_seconds` when available. Traffic rates use bits per second. The raw byte counters can wrap or reset.
+
 ## License
 
 [MIT](LICENSE)

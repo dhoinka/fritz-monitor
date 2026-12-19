@@ -95,6 +95,7 @@ func NewHandler(status func() monitor.State) http.Handler {
 	e.GET("/", render("index.html", status))
 	e.GET("/dashboard", render("dashboard.html", status))
 	e.GET("/api/metrics", metrics(status))
+	e.GET("/api/prometheus", prometheusMetrics(status))
 	e.GET("/api/status", func(c *echo.Context) error {
 		c.Response().Header().Set("Cache-Control", "no-store")
 		s := status()
