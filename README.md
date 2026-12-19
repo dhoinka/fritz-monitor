@@ -33,3 +33,7 @@ Run `go test ./...` for tests with a simulated router. See [AVM interfaces](http
 Returns all retained snapshots as a JSON array, oldest first. Optionally filter by duration with `GET /api/metrics?range=24h`. The `range` parameter accepts positive Go durations such as `30s`, `5m` or `24h`. Empty or invalid values return HTTP 400.
 
 The 100-reading buffer normally covers about eight minutes. A longer range returns only the available readings. During an outage, matching readings remain available. No matches returns `[]`.
+
+## License
+
+[MIT](LICENSE)
