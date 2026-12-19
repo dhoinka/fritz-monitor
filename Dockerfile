@@ -6,7 +6,7 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w" -o /fritz-monitor ./cmd/fritz-monitor
 
-FROM alpine:3.23
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates \
     && addgroup -S -g 10001 monitor \
     && adduser -S -D -H -u 10001 -G monitor monitor \
