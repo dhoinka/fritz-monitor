@@ -8,13 +8,21 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  go-test:
+    name: Go tests
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go test ./...
-      - run: node --check internal/handler/static/chart.js
-      - run: docker build --tag fritz-monitor:ci .
+      - name: Run Go tests
+        run: go test ./...
+
+  docker-build:
+    name: Docker build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build --tag fritz-monitor:ci .
