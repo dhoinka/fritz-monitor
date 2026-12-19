@@ -1,4 +1,4 @@
-package web
+package http
 
 import (
 	"encoding/json"
@@ -36,19 +36,17 @@ func TestStatus(t *testing.T) {
 			t.Fatal(err)
 		}
 		if i == 0 {
-			if got.History == nil || len(got.History) != 0 {
-				t.Fatal("expected empty array")
-			}
 			continue
 		}
 		last := int64(205)
 		if i == 3 {
 			last++
 		}
-		if len(got.History) != 100 || got.At.Unix() != last {
+		history := m.Status().History
+		if len(history) != 100 || got.At.Unix() != last {
 			t.Fatal("incorrect history or latest sample")
 		}
-		for j, s := range got.History {
+		for j, s := range history {
 			if s.At.Unix() != last-99+int64(j) {
 				t.Fatal("history out of order")
 			}
@@ -126,16 +124,58 @@ func TestStatusJSONKeys(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
 	}
-	var history []map[string]json.RawMessage
-	if err := json.Unmarshal(response["history"], &history); err != nil || len(history) != 1 {
-		t.Fatalf("invalid history: %s", w.Body)
+	if _, ok := response["history"]; ok {
+		t.Fatal("status must not include history")
 	}
 	if response["error"] == nil {
 		t.Error("missing error key")
 	}
 	for _, key := range strings.Fields("at model firmware status ip uptime wanSeconds received sent hosts download upload warnings") {
-		if response[key] == nil || history[0][key] == nil {
+		if response[key] == nil {
 			t.Errorf("missing JSON key %q", key)
 		}
+	}
+}
+
+func TestMetrics(t *testing.T) {
+	now := time.Now()
+	m := new(monitor.Monitor)
+	for _, age := range []time.Duration{25 * time.Hour, 2 * time.Hour, time.Minute} {
+		m.Record(fritz.Snapshot{At: now.Add(-age)})
+	}
+	m.ReportError("offline")
+	h := NewHandler(m.Status)
+	for _, tc := range []struct {
+		query       string
+		code, count int
+	}{
+		{"?range=24h", 200, 2},
+		{"?range=5m", 200, 1},
+		{"?range=10s", 200, 0},
+		{"", 200, 3},
+		{"?range=", 400, 0},
+		{"?range=bad", 400, 0},
+		{"?range=0s", 400, 0},
+		{"?range=-5m", 400, 0},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", "/api/metrics"+tc.query, nil))
+			if w.Code != tc.code || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal(w)
+			}
+			if tc.code != 200 {
+				return
+			}
+			var got []fritz.Snapshot
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got == nil || len(got) != tc.count {
+				t.Fatal(w.Body)
+			}
+			for i, s := range got {
+				if !s.At.Equal(m.Status().History[3-tc.count+i].At) {
+					t.Fatal("incorrect sample or order")
+				}
+			}
+		})
 	}
 }

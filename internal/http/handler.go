@@ -1,4 +1,4 @@
-package web
+package http
 
 import (
 	"bytes"
@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/http"
 	"strings"
+	"time"
 
 	"fritz-monitor/internal/fritz"
 	"fritz-monitor/internal/monitor"
@@ -62,11 +63,38 @@ func render(name string, status func() monitor.State) echo.HandlerFunc {
 	}
 }
 
+func metrics(status func() monitor.State) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		c.Response().Header().Set("Cache-Control", "no-store")
+		if !c.Request().URL.Query().Has("range") {
+			return c.JSON(http.StatusOK, status().History)
+		}
+		window, err := time.ParseDuration(c.QueryParam("range"))
+		if err != nil || window <= 0 {
+			return c.JSON(http.StatusBadRequest, map[string]string{
+				"error": "range must be a positive duration such as 5m or 24h",
+			})
+		}
+
+		history := status().History
+		now := time.Now()
+		start := now.Add(-window)
+		metrics := make([]fritz.Snapshot, 0, len(history))
+		for _, sample := range history {
+			if !sample.At.Before(start) && !sample.At.After(now) {
+				metrics = append(metrics, sample)
+			}
+		}
+		return c.JSON(http.StatusOK, metrics)
+	}
+}
+
 func NewHandler(status func() monitor.State) http.Handler {
 	e := echo.New()
 	e.StaticFS("/static", echo.MustSubFS(files, "static"))
 	e.GET("/", render("index.html", status))
 	e.GET("/dashboard", render("dashboard.html", status))
+	e.GET("/api/metrics", metrics(status))
 	e.GET("/api/status", func(c *echo.Context) error {
 		c.Response().Header().Set("Cache-Control", "no-store")
 		s := status()

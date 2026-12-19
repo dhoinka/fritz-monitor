@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"fritz-monitor/internal/fritz"
+	monitorhttp "fritz-monitor/internal/http"
 	"fritz-monitor/internal/monitor"
-	"fritz-monitor/internal/web"
 
 	"github.com/joho/godotenv"
 )
@@ -44,7 +44,7 @@ func main() {
 	defer m.Shutdown()
 	server := &http.Server{
 		Addr:              "127.0.0.1:8080",
-		Handler:           web.NewHandler(m.Status),
+		Handler:           monitorhttp.NewHandler(m.Status),
 		ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()

@@ -24,6 +24,12 @@ Open http://127.0.0.1:8080/ or fetch the latest JSON from /api/status. Stop with
 
 The default FRITZ_URL is http://192.168.178.1:49000. HTTP Digest leaves monitoring data unencrypted. Use only on a trusted LAN or set FRITZ_URL to an HTTPS origin such as https://fritz.box:49443 with a trusted, matching certificate.
 
-One collector polls every five seconds. Rates in decimal Mbps need two successful samples. Known hosts include inactive entries. The server keeps the last 100 successful readings in memory across page reloads. Restarting clears the buffer. Slow polls skip overlapping runs. `/api/status` returns the latest fields plus `history` from oldest to newest. During startup or a polling error it returns HTTP 503 with an error message and any retained readings.
+One collector polls every five seconds. Rates in decimal Mbps need two successful samples. Known hosts include inactive entries. The server keeps the last 100 successful readings in memory across page reloads. Restarting clears the buffer. Slow polls skip overlapping runs. `/api/status` returns only the latest snapshot and error field. During startup or a polling error it returns HTTP 503 with an error message and the last good snapshot if available.
 
 Run `go test ./...` for tests with a simulated router. See [AVM interfaces](https://avm.de/schnittstellen/) for TR-064 service specifications.
+
+### GET /api/metrics
+
+Returns all retained snapshots as a JSON array, oldest first. Optionally filter by duration with `GET /api/metrics?range=24h`. The `range` parameter accepts positive Go durations such as `30s`, `5m` or `24h`. Empty or invalid values return HTTP 400.
+
+The 100-reading buffer normally covers about eight minutes. A longer range returns only the available readings. During an outage, matching readings remain available. No matches returns `[]`.

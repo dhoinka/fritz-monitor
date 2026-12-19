@@ -11,7 +11,7 @@ import (
 type State struct {
 	fritz.Snapshot
 	Error   string           `json:"error"`
-	History []fritz.Snapshot `json:"history"`
+	History []fritz.Snapshot `json:"-"`
 }
 
 // Published snapshots are immutable. Each reader gets a chronological copy.
