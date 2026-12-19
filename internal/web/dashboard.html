@@ -1,0 +1,51 @@
+<header>
+  <div>
+    <small>NETWORK MONITOR</small>
+    <h1>{{or .Model "FRITZ!Box"}}</h1>
+  </div>
+  {{if .Error}}
+    <b id="status">No data</b>
+  {{else}}
+    <b id="status" class="online">Live</b>
+  {{end}}
+</header>
+<p id="message" role="status">{{or .Error (join .Warnings " · ")}}</p>
+
+<section>
+  <div class="grid">
+    <div id="down">
+      ↓ Download
+      <strong>{{rate .Download}}</strong>
+    </div>
+    <div id="up">
+      ↑ Upload
+      <strong>{{rate .Upload}}</strong>
+    </div>
+  </div>
+  <canvas id="traffic" aria-label="Recent download and upload rates in Mbps"
+          data-at="{{.At.UnixMilli}}"
+          data-download="{{if .Download}}{{.Download}}{{end}}"
+          data-upload="{{if .Upload}}{{.Upload}}{{end}}"></canvas>
+  <footer>
+    <span id="scale">Mbps</span>
+    <span>Last 5 minutes</span>
+  </footer>
+</section>
+
+<section class="grid details">
+  <div>
+    <div class="row">Router uptime<b>{{duration .Uptime}}</b></div>
+    <div class="row">FRITZ!OS<b>{{or .Firmware "—"}}</b></div>
+    <div class="row">Known hosts<b>{{or .Hosts "—"}}</b></div>
+  </div>
+  <div>
+    <div class="row">WAN status<b>{{or .Status "—"}}</b></div>
+    <div class="row">WAN uptime<b>{{duration .WANSeconds}}</b></div>
+    <div class="row">WAN IPv4<b>{{or .IP "—"}}</b></div>
+  </div>
+</section>
+
+<footer>
+  <span>Refresh every 5 seconds</span>
+  {{if not .At.IsZero}}<span>Updated {{.At.Format "15:04:05"}}</span>{{end}}
+</footer>

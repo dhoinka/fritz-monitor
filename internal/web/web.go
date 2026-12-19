@@ -1,11 +1,15 @@
 package web
 
 import (
+	"bytes"
 	"context"
-	_ "embed"
+	"embed"
 	"errors"
+	"fmt"
+	"html/template"
 	"log"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -13,8 +17,42 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-//go:embed index.html
-var page string
+//go:embed *.html static
+var files embed.FS
+
+var pages = template.Must(template.New("dashboard").Funcs(template.FuncMap{
+	"duration": duration,
+	"rate": func(n *float64) string {
+		if n == nil {
+			return "—"
+		}
+		return fmt.Sprintf("%.2f", *n)
+	},
+	"join": strings.Join,
+}).ParseFS(files, "*.html"))
+
+func duration(seconds *uint64) string {
+	if seconds == nil {
+		return "—"
+	}
+	n := *seconds
+	return fmt.Sprintf("%dd %dh %dm", n/86400, n/3600%24, n/60%60)
+}
+
+func (m *Monitor) render(name string) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		s := m.latest.Load()
+		if s == nil {
+			s = &state{Error: "Connecting to router…"}
+		}
+		var buf bytes.Buffer
+		if err := pages.ExecuteTemplate(&buf, name, s); err != nil {
+			return err
+		}
+		c.Response().Header().Set("Cache-Control", "no-store")
+		return c.HTMLBlob(http.StatusOK, buf.Bytes())
+	}
+}
 
 type state struct {
 	fritz.Snapshot
@@ -54,7 +92,9 @@ func (m *Monitor) Run(ctx context.Context, c *fritz.Client) {
 
 func (m *Monitor) Handler() http.Handler {
 	e := echo.New()
-	e.GET("/", func(c echo.Context) error { return c.HTML(200, page) })
+	e.StaticFS("/static", echo.MustSubFS(files, "static"))
+	e.GET("/", m.render("index.html"))
+	e.GET("/dashboard", m.render("dashboard.html"))
 	e.GET("/api/status", func(c echo.Context) error {
 		c.Response().Header().Set("Cache-Control", "no-store")
 		s := m.latest.Load()
