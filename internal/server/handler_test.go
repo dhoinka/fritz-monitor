@@ -89,8 +89,14 @@ func TestDashboard(t *testing.T) {
 		return w.Body.String()
 	}
 	page := get("/")
-	if !strings.Contains(page, `hx-swap="none"`) || !strings.Contains(page, `hx-trigger="every 5s"`) || !strings.Contains(page, "Connecting to router") {
-		t.Fatal(page)
+	for _, want := range []string{
+		`hx-swap="innerMorph"`, `hx-trigger="every 5s"`,
+		`id="traffic" hx-morph-skip`, `id="scale" hx-morph-skip`,
+		"Connecting to router",
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("missing %s in %s", want, page)
+		}
 	}
 	if !strings.Contains(page, "https://cdn.jsdelivr.net/npm/htmx.org@") || !strings.Contains(page, "integrity=\"sha384-") {
 		t.Fatal("missing CDN script or integrity hash")
@@ -107,7 +113,10 @@ func TestDashboard(t *testing.T) {
 	s.Hosts = new(int64)
 	m.Record(*s)
 	fragment := get("/dashboard")
-	for _, want := range []string{"&lt;router&gt;", `data-points="[{`, `download&#34;:0`, `id="download" hx-swap-oob="true">0.00</strong>`, `id="hosts" hx-swap-oob="true">0</b>`, `id="wan-status" hx-swap-oob="true">Connected</b>`} {
+	for _, want := range []string{
+		"&lt;router&gt;", `data-points="[{`, `download&#34;:0`,
+		`<strong>0.00</strong>`, `Known hosts<b>0</b>`, `WAN status<b>Connected</b>`,
+	} {
 		if !strings.Contains(fragment, want) {
 			t.Fatalf("missing %s in %s", want, fragment)
 		}

@@ -12,7 +12,8 @@
   </head>
   <body>
     <p id="offline" role="alert" hidden>Monitor unavailable. Showing the last reading. Retrying…</p>
-    <main hx-swap="none" hx-get="/dashboard" hx-trigger="every 5s" hx-config='{"timeout":4000}'>
+    <main hx-get="/dashboard" hx-trigger="every 5s"
+          hx-swap="innerMorph" hx-config="timeout:4s">
       {{template "dashboard.html" .}}
     </main>
   </body>
